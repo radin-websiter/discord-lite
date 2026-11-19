@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discord Lite 0.2.1</title>
+
+<style>
+* { box-sizing:border-box; }
+
+body {
+  margin:0;
+  font-family:Arial;
+  background:#171522;
+  color:white;
+}
+
+.app {
+  display:flex;
+  height:100vh;
+}
+
+.sidebar {
+  width:180px;
+  background:#211d35;
+  padding:15px;
+}
+
+.logo {
+  font-size:25px;
+  font-weight:bold;
+  margin-bottom:30px;
+  color:#d4baff;
+}
+
+.channel {
+  display:block;
+  width:100%;
+  padding:12px;
+  margin:6px 0;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:#ddd;
+  text-align:left;
+  cursor:pointer;
+}
+
+.channel.active {
+  background:#493d69;
+  color:white;
+}
+
+.chat {
+  flex:1;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+}
+
+header {
+  padding:15px;
+  background:#252138;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+}
+
+h2 { margin:0; }
+
+#online {
+  color:#83e6a4;
+  font-size:12px;
+}
+
+#messages {
+  flex:1;
+  overflow:auto;
+  padding:15px;
+}
+
+.message {
+  background:#302b43;
+  padding:12px;
+  border-radius:10px;
+  margin-bottom:10px;
+  overflow-wrap:anywhere;
+}
+
+.message b {
+  color:#cbb7ff;
+}
+
+.message small {
+  color:#aaa;
+  margin-left:8px;
+}
+
+.mention {
+  color:#ffe08a;
+  font-weight:bold;
+}
+
+.composer {
+  display:flex;
+  padding:12px;
+  gap:8px;
+  background:#252138;
+}
+
+input {
+  flex:1;
+  min-width:0;
+  padding:13px;
+  border:0;
+  border-radius:8px;
+  background:#39334e;
+  color:white;
+}
+
+button.action {
+  border:0;
+  border-radius:8px;
+  padding:12px;
+  background:#8b70ed;
+  color:white;
+  cursor:pointer;
+}
+
+@media(max-width:480px) {
+  .sidebar { width:115px; padding:9px; }
+  .logo { font-size:17px; }
+  .channel { padding:10px 5px; font-size:12px; }
+  header { padding:10px; }
+  h2 { font-size:17px; }
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<aside class="sidebar">
+  <div class="logo">⌕ Discord Lite</div>
+
+  <p>CHANNELS</p>
+
+  <button class="channel active" onclick="join('general',this)"># general</button>
+  <button class="channel" onclick="join('minecraft',this)"># minecraft</button>
+  <button class="channel" onclick="join('ideas',this)"># ideas</button>
+</aside>
+
+<main class="chat">
+
+<header>
+  <div>
+    <h2 id="channelTitle"># general</h2>
+    <div id="online">Connecting...</div>
+  </div>
+
+  <button class="action" onclick="changeName()">Change Name</button>
+</header>
+
+<div id="messages"></div>
+
+<form class="composer" id="form">
+  <input id="message" placeholder="Write a message..." maxlength="500">
+  <button class="action" type="submit">Send</button>
+</form>
+
+</main>
+</div>
+
+<script>
+let name = "Guest" + Math.floor(Math.random()*900+100);
+let channel = "general";
+
+const messages = document.getElementById("messages");
+const input = document.getElementById("message");
+
+const ws = new WebSocket(
+  (location.protocol === "https:" ? "wss://" : "ws://") + location.host
+);
+
+ws.onopen = () => {
+  ws.send(JSON.stringify({type:"name",name}));
+  ws.send(JSON.stringify({type:"join",channel}));
+  document.getElementById("online").textContent = "Connected";
+};
+
+ws.onclose = () => {
+  document.getElementById("online").textContent = "Disconnected";
+};
+
+ws.onmessage = event => {
+  const data = JSON.parse(event.data);
+
+  if(data.type === "online") {
+    document.getElementById("online").textContent =
+      "🟢 " + data.count + " online";
+  }
+
+  if(data.type === "name") {
+    name = data.name;
+  }
+
+  if(data.type === "history") {
+    messages.replaceChildren();
+    data.messages.forEach(showMessage);
+  }
+
+  if(data.type === "message") {
+    if(data.message.channel === channel) {
+      showMessage(data.message);
+    }
+  }
+};
+
+function join(newChannel, button) {
+  channel = newChannel;
+
+  document.querySelectorAll(".channel").forEach(b =>
+    b.classList.remove("active")
+  );
+
+  button.classList.add("active");
+
+  document.getElementById("channelTitle").textContent =
+    "# " + channel;
+
+  input.placeholder = "Message #" + channel + "...";
+
+  if(ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({type:"join",channel}));
+  }
+}
+
+function changeName() {
+  const newName = prompt("Choose your display name:",name);
+
+  if(newName && newName.trim()) {
+    ws.send(JSON.stringify({
+      type:"name",
+      name:newName.trim()
+    }));
+  }
+}
+
+function showMessage(message) {
+  const box = document.createElement("div");
+  box.className = "message";
+
+  const author = document.createElement("b");
+  author.textContent = message.name;
+
+  const time = document.createElement("small");
+  time.textContent = new Date(message.time)
+    .toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+
+  const text = document.createElement("div");
+
+  message.text.split(/(@everyone|@here|@[a-zA-Z0-9_]+)/g)
+    .forEach(part => {
+      if(/^(@everyone|@here|@[a-zA-Z0-9_]+)$/.test(part)) {
+        const span = document.createElement("span");
+        span.className = "mention";
+        span.textContent = part;
+        text.append(span);
+      } else {
+        text.append(document.createTextNode(part));
+      }
+    });
+
+  box.append(author,time,text);
+  messages.append(box);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+document.getElementById("form").addEventListener("submit",event => {
+  event.preventDefault();
+
+  if(input.value.trim() && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({
+      type:"message",
+      text:input.value.trim()
+    }));
+
+    input.value = "";
+  }
+});
+</script>
+</body>
+</html>
