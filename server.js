@@ -106,7 +106,7 @@ wss.on("connection", ws => {
   ws.on("close", updateOnline);
 });
 
-const PORT = process.env.PORT || 8081;
+const PORT = process.env.PORT || 8080;
 
 server.listen(PORT, "0.0.0.0", () => {
   console.log("Discord Lite is running!");
