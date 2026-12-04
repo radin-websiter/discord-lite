@@ -55,29 +55,20 @@ const server = http.createServer(async (req, res) => {
         return res.end(JSON.stringify({error:"Empty file"}));
       }
 
-      const fileBuffer = Buffer.concat(chunks);
-
-      // Check the actual GIF file signature.
-      const isGif =
-        /^GIF8[79]a$/.test(
-          fileBuffer.subarray(0, 6).toString("ascii")
-        );
-
       await fs.promises.mkdir(UPLOAD_DIR, {recursive:true});
 
       const id = crypto.randomBytes(16).toString("hex");
 
       await fs.promises.writeFile(
         path.join(UPLOAD_DIR, id + ".bin"),
-        fileBuffer
+        Buffer.concat(chunks)
       );
 
       const metadata = {
         id,
         name:filename,
         size,
-        channel,
-        isGif
+        channel
       };
 
       await fs.promises.writeFile(
@@ -92,7 +83,6 @@ const server = http.createServer(async (req, res) => {
         size,
         sender:"Guest",
         channel,
-        isGif,
         time:new Date().toISOString(),
         url:"/download/" + id
       };
@@ -127,55 +117,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // DISPLAY VERIFIED UPLOADED GIFS
-  if (
-    req.method === "GET" &&
-    url.pathname.startsWith("/media/")
-  ) {
-    const id = url.pathname.slice("/media/".length);
-
-    if (!/^[a-f0-9]{32}$/.test(id)) {
-      res.writeHead(404);
-      return res.end("File not found");
-    }
-
-    try {
-      const metadata = JSON.parse(
-        await fs.promises.readFile(
-          path.join(UPLOAD_DIR,id + ".json"),
-          "utf8"
-        )
-      );
-
-      if (!metadata.isGif) {
-        res.writeHead(404);
-        return res.end("GIF not found");
-      }
-
-      const data = await fs.promises.readFile(
-        path.join(UPLOAD_DIR,id + ".bin")
-      );
-
-      res.writeHead(200, {
-        "Content-Type":"image/gif",
-        "Content-Length":data.length,
-        "X-Content-Type-Options":"nosniff",
-        "Cache-Control":"no-store"
-      });
-
-      return res.end(data);
-
-    } catch {
-      res.writeHead(404);
-      return res.end("GIF not found");
-    }
-  }
-
   // FILE DOWNLOAD
-  if (
-    req.method === "GET" &&
-    url.pathname.startsWith("/download/")
-  ) {
+  if (req.method === "GET" && url.pathname.startsWith("/download/")) {
     const id = url.pathname.slice("/download/".length);
 
     if (!/^[a-f0-9]{32}$/.test(id)) {
@@ -355,8 +298,6 @@ wss.on("connection",ws => {
         type:"name",
         name:ws.name
       });
-
-      return;
     }
 
     if(data.type === "join" && channels.includes(data.channel)) {
@@ -366,52 +307,8 @@ wss.on("connection",ws => {
         type:"history",
         messages:history.filter(m => m.channel === ws.channel)
       });
-
-      return;
     }
 
-    // SHARE GIPHY GIF
-    if(data.type === "gif") {
-      let gifUrl;
-
-      try {
-        gifUrl = new URL(String(data.url || ""));
-      } catch {
-        return;
-      }
-
-      // Only accept HTTPS GIF media hosted by GIPHY.
-      if (
-        gifUrl.protocol !== "https:" ||
-        !/^media\d*\.giphy\.com$/.test(gifUrl.hostname)
-      ) {
-        return;
-      }
-
-      const gif = {
-        kind:"gif",
-        name:ws.name,
-        url:gifUrl.href,
-        channel:ws.channel,
-        time:new Date().toISOString()
-      };
-
-      history.push(gif);
-      if(history.length > 100) history.shift();
-
-      for(const client of wss.clients) {
-        if (
-          client.readyState === WebSocket.OPEN &&
-          client.channel === gif.channel
-        ) {
-          send(client,{type:"gif",gif});
-        }
-      }
-
-      return;
-    }
-
-    // TEXT MESSAGE
     if(data.type === "message") {
       const text = String(data.text || "")
         .trim()
@@ -430,10 +327,7 @@ wss.on("connection",ws => {
       if(history.length > 100) history.shift();
 
       for(const client of wss.clients) {
-        if(
-          client.readyState === WebSocket.OPEN &&
-          client.channel === message.channel
-        ) {
+        if(client.channel === message.channel) {
           send(client,{
             type:"message",
             message
@@ -453,6 +347,4 @@ server.listen(PORT,"0.0.0.0",() => {
   console.log("Discord Lite is running!");
   console.log("Port:",PORT);
   console.log("File uploads enabled. Maximum: 10 MB");
-  console.log("GIF uploads and GIPHY sharing enabled.");
 });
-      
