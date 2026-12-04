@@ -4,6 +4,33 @@ const path = require("path");
 const WebSocket = require("ws");
 
 const server = http.createServer((req, res) => {
+  const filePath = path.join(
+    __dirname,
+    "public",
+    req.url === "/" ? "index.html" : req.url
+  );
+
+  const contentTypes = {
+    ".html": "text/html; charset=utf-8",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".css": "text/css",
+    ".js": "application/javascript"
+  };
+
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404);
+      return res.end("File not found");
+    }
+
+    const contentType =
+      contentTypes[path.extname(filePath)] || "application/octet-stream";
+
+    res.writeHead(200, { "Content-Type": contentType });
+    res.end(data);
+  });
+});
   fs.readFile(path.join(__dirname, "public/index.html"), (err, data) => {
     if (err) {
       res.writeHead(500);
