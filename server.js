@@ -5,12 +5,23 @@ const path = require("path");
 const WebSocket = require("ws");
 
 const server = http.createServer((req, res) => {
-  const urlPath = decodeURIComponent(
-    new URL(req.url, "http://localhost").pathname
-  );
+  let urlPath;
+
+  try {
+    urlPath = decodeURIComponent(
+      new URL(req.url, "http://localhost").pathname
+    );
+  } catch {
+    res.writeHead(400);
+    return res.end("Bad request");
+  }
 
   const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
-  const filePath = path.join(__dirname, "public", safePath === "/" ? "index.html" : safePath);
+  const filePath = path.join(
+    __dirname,
+    "public",
+    safePath === "/" ? "index.html" : safePath
+  );
 
   const contentTypes = {
     ".html": "text/html; charset=utf-8",
@@ -50,21 +61,55 @@ function send(ws, data) {
 }
 
 function onlineCount() {
-  return wss.clients.size;
+  let count = 0;
+
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN && client.isAlive) {
+      count++;
+    }
+  }
+
+  return count;
 }
 
 function updateOnline() {
+  const count = onlineCount();
+
   for (const client of wss.clients) {
     send(client, {
       type: "online",
-      count: onlineCount()
+      count
     });
   }
 }
 
+// HEARTBEAT: check whether connections are alive
+const heartbeat = setInterval(() => {
+  for (const client of wss.clients) {
+    if (client.isAlive === false) {
+      client.terminate();
+      continue;
+    }
+
+    client.isAlive = false;
+    client.ping();
+  }
+
+  updateOnline();
+}, 15000);
+
+wss.on("close", () => {
+  clearInterval(heartbeat);
+});
+
 wss.on("connection", ws => {
+  ws.isAlive = true;
   ws.name = "Guest";
   ws.channel = "general";
+
+  ws.on("pong", () => {
+    ws.isAlive = true;
+  });
 
   send(ws, {
     type: "history",
@@ -135,6 +180,7 @@ wss.on("connection", ws => {
   });
 
   ws.on("close", updateOnline);
+  ws.on("error", updateOnline);
 });
 
 const PORT = process.env.PORT || 8080;
