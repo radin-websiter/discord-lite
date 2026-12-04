@@ -11,7 +11,7 @@
 
 body {
   margin:0;
-  font-family:Arial,sans-serif;
+  font-family:Arial;
   background:#171522;
   color:white;
 }
@@ -19,12 +19,10 @@ body {
 .app {
   display:flex;
   height:100vh;
-  height:100dvh;
 }
 
 .sidebar {
   width:180px;
-  flex-shrink:0;
   background:#211d35;
   padding:15px;
 }
@@ -91,7 +89,9 @@ h2 { margin:0; }
   overflow-wrap:anywhere;
 }
 
-.message b { color:#cbb7ff; }
+.message b {
+  color:#cbb7ff;
+}
 
 .message small {
   color:#aaa;
@@ -114,21 +114,8 @@ h2 { margin:0; }
   overflow-wrap:anywhere;
 }
 
-.attachment:hover { background:#554875; }
-
-.chat-image {
-  display:block;
-  max-width:100%;
-  max-height:320px;
-  margin-top:10px;
-  border-radius:8px;
-}
-
-.gif-credit {
-  display:block;
-  margin-top:6px;
-  color:#aaa;
-  font-size:11px;
+.attachment:hover {
+  background:#554875;
 }
 
 .composer {
@@ -141,12 +128,6 @@ h2 { margin:0; }
 
 #message {
   flex:1;
-  min-width:0;
-  padding:12px;
-  border:0;
-  border-radius:8px;
-  background:#171522;
-  color:white;
 }
 
 button.action {
@@ -170,67 +151,6 @@ button.action:disabled {
   background:#252138;
 }
 
-#gifPanel {
-  display:none;
-  background:#211d35;
-  padding:12px;
-  border-top:1px solid #493d69;
-}
-
-#gifPanel.open { display:block; }
-
-.gif-search {
-  display:flex;
-  gap:8px;
-  margin-bottom:10px;
-}
-
-#gifSearch {
-  flex:1;
-  min-width:0;
-  padding:10px;
-  border:0;
-  border-radius:8px;
-  background:#171522;
-  color:white;
-}
-
-#gifResults {
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:8px;
-  max-height:220px;
-  overflow:auto;
-}
-
-.gif-result {
-  border:0;
-  padding:0;
-  background:#302b43;
-  border-radius:8px;
-  overflow:hidden;
-  cursor:pointer;
-}
-
-.gif-result img {
-  width:100%;
-  height:90px;
-  object-fit:cover;
-  display:block;
-}
-
-#gifStatus {
-  color:#cbb7ff;
-  font-size:12px;
-  margin:8px 0;
-}
-
-#gifCredit {
-  color:#aaa;
-  font-size:11px;
-  margin-top:8px;
-}
-
 @media(max-width:480px) {
   .sidebar { width:115px; padding:9px; }
   .logo { font-size:17px; }
@@ -239,7 +159,6 @@ button.action:disabled {
   h2 { font-size:17px; }
   .composer { padding:8px; gap:5px; }
   .composer button { padding:10px; }
-  #gifResults { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 </style>
 </head>
@@ -270,25 +189,18 @@ button.action:disabled {
 
 <div id="messages"></div>
 
-<div id="gifPanel">
-  <div class="gif-search">
-    <input id="gifSearch" placeholder="Search GIFs...">
-    <button class="action" id="gifSearchButton">Search</button>
-  </div>
-
-  <div id="gifStatus">Search for a GIF to get started.</div>
-  <div id="gifResults"></div>
-  <div id="gifCredit">Powered by GIPHY</div>
-</div>
-
 <div class="composer">
   <input id="message" placeholder="Write a message..." maxlength="500">
 
   <input id="fileInput" type="file" hidden>
 
-  <button class="action" type="button" id="uploadButton">📎</button>
-  <button class="action" type="button" id="gifButton">GIF</button>
-  <button class="action" type="button" id="sendButton">Send</button>
+  <button class="action" type="button" id="uploadButton">
+    📎
+  </button>
+
+  <button class="action" type="button" id="sendButton">
+    Send
+  </button>
 </div>
 
 <div id="uploadStatus"></div>
@@ -297,24 +209,16 @@ button.action:disabled {
 </div>
 
 <script>
-// Put your GIPHY API key between these quotation marks.
-// Do not share your key publicly.
-const GIPHY_API_KEY = "EjVxlZbQ1CronE0IVz6hTOAuJiIGSd45";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-
 let name = "Guest" + Math.floor(Math.random()*900+100);
 let channel = "general";
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 const messages = document.getElementById("messages");
 const input = document.getElementById("message");
 const fileInput = document.getElementById("fileInput");
 const uploadButton = document.getElementById("uploadButton");
 const uploadStatus = document.getElementById("uploadStatus");
-const gifPanel = document.getElementById("gifPanel");
-const gifSearch = document.getElementById("gifSearch");
-const gifResults = document.getElementById("gifResults");
-const gifStatus = document.getElementById("gifStatus");
 
 const ws = new WebSocket(
   (location.protocol === "https:" ? "wss://" : "ws://") + location.host
@@ -330,18 +234,8 @@ ws.onclose = () => {
   document.getElementById("online").textContent = "Disconnected";
 };
 
-ws.onerror = () => {
-  document.getElementById("online").textContent = "Connection error";
-};
-
 ws.onmessage = event => {
-  let data;
-
-  try {
-    data = JSON.parse(event.data);
-  } catch {
-    return;
-  }
+  const data = JSON.parse(event.data);
 
   if(data.type === "online") {
     document.getElementById("online").textContent =
@@ -356,22 +250,24 @@ ws.onmessage = event => {
     messages.replaceChildren();
 
     data.messages.forEach(message => {
-      if(message.kind === "file") showFile(message);
-      else if(message.kind === "gif") showGif(message);
-      else showMessage(message);
+      if(message.kind === "file") {
+        showFile(message);
+      } else {
+        showMessage(message);
+      }
     });
   }
 
-  if(data.type === "message" && data.message.channel === channel) {
-    showMessage(data.message);
+  if(data.type === "message") {
+    if(data.message.channel === channel) {
+      showMessage(data.message);
+    }
   }
 
-  if(data.type === "file" && data.file.channel === channel) {
-    showFile(data.file);
-  }
-
-  if(data.type === "gif" && data.gif.channel === channel) {
-    showGif(data.gif);
+  if(data.type === "file") {
+    if(data.file.channel === channel) {
+      showFile(data.file);
+    }
   }
 };
 
@@ -388,6 +284,7 @@ function join(newChannel, button) {
     "# " + channel;
 
   input.placeholder = "Message #" + channel + "...";
+
   messages.replaceChildren();
 
   if(ws.readyState === WebSocket.OPEN) {
@@ -406,30 +303,20 @@ function changeName() {
   }
 }
 
-function addMessageHeader(box, authorName, timeValue) {
-  const author = document.createElement("b");
-  author.textContent = authorName || "Guest";
-
-  const time = document.createElement("small");
-  time.textContent = new Date(timeValue || Date.now())
-    .toLocaleTimeString([], {
-      hour:"2-digit",
-      minute:"2-digit"
-    });
-
-  box.append(author,time);
-}
-
 function showMessage(message) {
   const box = document.createElement("div");
   box.className = "message";
 
-  addMessageHeader(box,message.name,message.time);
+  const author = document.createElement("b");
+  author.textContent = message.name;
+
+  const time = document.createElement("small");
+  time.textContent = new Date(message.time)
+    .toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
 
   const text = document.createElement("div");
 
-  String(message.text || "")
-    .split(/(@everyone|@here|@[a-zA-Z0-9_]+)/g)
+  message.text.split(/(@everyone|@here|@[a-zA-Z0-9_]+)/g)
     .forEach(part => {
       if(/^(@everyone|@here|@[a-zA-Z0-9_]+)$/.test(part)) {
         const span = document.createElement("span");
@@ -441,7 +328,7 @@ function showMessage(message) {
       }
     });
 
-  box.append(text);
+  box.append(author,time,text);
   messages.append(box);
   messages.scrollTop = messages.scrollHeight;
 }
@@ -450,903 +337,12 @@ function showFile(file) {
   const box = document.createElement("div");
   box.className = "message";
 
-  addMessageHeader(box,file.sender || "Guest",file.time);
-
-  const sender = document.createElement("div");
-  sender.textContent = "📎 " + file.name;
-
-  box.append(sender);
-
-  if(file.isGif) {
-    const image = document.createElement("img");
-    image.className = "chat-image";
-    image.src = "/media/" + encodeURIComponent(file.id);
-    image.alt = "Uploaded GIF";
-    image.loading = "lazy";
-    box.append(image);
-  }
-
-  const link = document.createElement("a");
-  link.className = "attachment";
-  link.href = file.url;
-  link.download = file.name;
-  link.rel = "noopener";
-  link.textContent =
-    "Download " + file.name + " (" +
-    (file.size / 1024 / 1024).toFixed(2) + " MB)";
-
-  box.append(link);
-  messages.append(box);
-  messages.scrollTop = messages.scrollHeight;
-}
-
-function showGif(gif) {
-  const box = document.createElement("div");
-  box.className = "message";
-
-  addMessageHeader(box,gif.name,gif.time);
-
-  const image = document.createElement("img");
-  image.className = "chat-image";
-  image.src = gif.url;
-  image.alt = "GIF";
-  image.loading = "lazy";
-
-  const credit = document.createElement("span");
-  credit.className = "gif-credit";
-  credit.textContent = "Powered by GIPHY";
-
-  box.append(image,credit);
-  messages.append(box);
-  messages.scrollTop = messages.scrollHeight;
-}
-
-// FILE UPLOAD
-uploadButton.addEventListener("click",() => {
-  fileInput.click();
-});
-
-fileInput.addEventListener("change",async () => {
-  const file = fileInput.files[0];
-
-  if(!file) return;
-
-  if(file.size > MAX_FILE_SIZE) {
-    uploadStatus.textContent = "File too large! Maximum is 10 MB.";
-    fileInput.value = "";
-    return;
-  }
-
-  if(ws.readyState !== WebSocket.OPEN) {
-    uploadStatus.textContent = "Not connected!";
-    fileInput.value = "";
-    return;
-  }
-
-  uploadButton.disabled = true;
-  uploadStatus.textContent = "Uploading " + file.name + "...";
-
-  try {
-    const response = await fetch(
-      "/upload?filename=" + encodeURIComponent(file.name) +
-      "&channel=" + encodeURIComponent(channel),
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/octet-stream"
-        },
-        body:file
-      }
-    );
-
-    const result = await response.json();
-
-    if(!response.ok) {
-      throw new Error(result.error || "Upload failed");
-    }
-
-    uploadStatus.textContent = "Upload complete! ✓";
-  } catch(error) {
-    uploadStatus.textContent = "Upload failed: " + error.message;
-  }
-
-  uploadButton.disabled = false;
-  fileInput.value = "";
-});
-
-// GIF PICKER
-document.getElementById("gifButton").addEventListener("click",() => {
-  gifPanel.classList.toggle("open");
-
-  if(gifPanel.classList.contains("open")) {
-    gifSearch.focus();
-  }
-});
-
-async function searchGifs() {
-  const query = gifSearch.value.trim();
-
-  if(!query) {
-    gifStatus.textContent = "Type something to search for.";
-    return;
-  }
-
-  if(
-    !GIPHY_API_KEY ||
-    GIPHY_API_KEY === "ADD_GIPHY_API_KEY_HERE"
-  ) {
-    gifStatus.textContent =
-      "Add your GIPHY API key in the HTML first.";
-    return;
-  }
-
-  gifStatus.textContent = "Searching...";
-  gifResults.replaceChildren();
-
-  try {
-    const params = new URLSearchParams({
-      api_key:GIPHY_API_KEY,
-      q:query,
-      limit:"12",
-      rating:"g",
-      lang:"en",
-      bundle:"messaging_non_clips"
-    });
-
-    const response = await fetch(
-      "https://api.giphy.com/v1/gifs/search?" + params
-    );
-
-    if(!response.ok) {
-      throw new Error("GIPHY request failed: " + response.status);
-    }
-
-    const result = await response.json();
-
-    if(!result.data || result.data.length === 0) {
-      gifStatus.textContent = "No GIFs found. Try another search.";
-      return;
-    }
-
-    gifStatus.textContent = "Tap a GIF to send it!";
-
-    result.data.forEach(item => {
-      const preview = item.images?.fixed_height_small?.url;
-      const sendUrl =
-        item.images?.fixed_height?.url ||
-        item.images?.original?.url;
-
-      if(!preview || !sendUrl) return;
-
-      const button = document.createElement("button");
-      button.className = "gif-result";
-      button.type = "button";
-      button.title = "Send GIF";
-
-      const image = document.createElement("img");
-      image.src = preview;
-      image.alt = "GIF preview";
-      image.loading = "lazy";
-
-      button.append(image);
-
-      button.addEventListener("click",() => {
-        if(ws.readyState !== WebSocket.OPEN) {
-          gifStatus.textContent = "Not connected!";
-          return;
-        }
-
-        ws.send(JSON.stringify({
-          type:"gif",
-          url:sendUrl
-        }));
-
-        gifPanel.classList.remove("open");
-      });
-
-      gifResults.append(button);
-    });
-
-    if(!gifResults.children.length) {
-      gifStatus.textContent = "No usable GIFs found.";
-    }
-
-  } catch(error) {
-    gifStatus.textContent = "GIF search failed: " + error.message;
-  }
-}
-
-document.getElementById("gifSearchButton")
-  .addEventListener("click",searchGifs);
-
-gifSearch.addEventListener("keydown",event => {
-  if(event.key === "Enter") {
-    event.preventDefault();
-    searchGifs();
-  }
-});
-
-// TEXT MESSAGES
-function sendMessage() {
-  if(input.value.trim() && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({
-      type:"message",
-      text:input.value.trim()
-    }));
-
-    input.value = "";
-  }
-}
-
-document.getElementById("sendButton")
-  .addEventListener("click",sendMessage);
-
-input.addEventListener("keydown",event => {
-  if(event.key === "Enter") {
-    event.preventDefault();
-    sendMessage();
-  }
-});
-</script>
-</body>
-</html>
-
-// FILE UPLOAD
-uploadButton.addEventListener("click",() => {
-  fileInput.click();
-});
-
-fileInput.addEventListener("change",async () => {
-  const file = fileInput.files[0];
-
-  if(!file) return;
-
-  if(file.size > MAX_FILE_SIZE) {
-    uploadStatus.textContent = "File too large! Maximum is 10 MB.";
-    fileInput.value = "";
-    return;
-  }
-
-  if(ws.readyState !== WebSocket.OPEN) {
-    uploadStatus.textContent = "Not connected!";
-    fileInput.value = "";
-    return;
-  }
-
-  uploadButton.disabled = true;
-  uploadStatus.textContent = "Uploading " + file.name + "...";
-
-  try {
-    const response = await fetch(
-      "/upload?filename=" + encodeURIComponent(file.name) +
-      "&channel=" + encodeURIComponent(channel),
-      {
-        method:"POST",
-        headers:{
-          "Content-Type":"application/octet-stream"
-        },
-        body:file
-      }
-    );
-
-    const result = await response.json();
-
-    if(!response.ok) {
-      throw new Error(result.error || "Upload failed");
-    }
-
-    uploadStatus.textContent = "Upload complete! ✓";
-  } catch(error) {
-    uploadStatus.textContent = "Upload failed: " + error.message;
-  }
-
-  uploadButton.disabled = false;
-  fileInput.value = "";
-});
-
-// GIF PICKER
-document.getElementById("gifButton").addEventListener("click",() => {
-  gifPanel.classList.toggle("open");
-
-  if(gifPanel.classList.contains("open")) {
-    gifSearch.focus();
-  }
-});
-
-async function searchGifs() {
-  const query = gifSearch.value.trim();
-
-  if(!query) {
-    gifStatus.textContent = "Type something to search for.";
-    return;
-  }
-
-  if(
-    !GIPHY_API_KEY ||
-    GIPHY_API_KEY === "ADD_GIPHY_API_KEY_HERE"
-  ) {
-    gifStatus.textContent =
-      "Add your GIPHY API key in the HTML first.";
-    return;
-  }
-
-  gifStatus.textContent = "Searching...";
-  gifResults.replaceChildren();
-
-  try {
-    const params = new URLSearchParams({
-      api_key:GIPHY_API_KEY,
-      q:query,
-      limit:"12",
-      rating:"g",
-      lang:"en",
-      bundle:"messaging_non_clips"
-    });
-
-    const response = await fetch(
-      "https://api.giphy.com/v1/gifs/search?" + params
-    );
-
-    if(!response.ok) {
-      throw new Error("GIPHY request failed: " + response.status);
-    }
-
-    const result = await response.json();
-
-    if(!result.data || result.data.length === 0) {
-      gifStatus.textContent = "No GIFs found. Try another search.";
-      return;
-    }
-
-    gifStatus.textContent = "Tap a GIF to send it!";
-
-    result.data.forEach(item => {
-      const preview = item.images?.fixed_height_small?.url;
-      const sendUrl =
-        item.images?.fixed_height?.url ||
-        item.images?.original?.url;
-
-      if(!preview || !sendUrl) return;
-
-      const button = document.createElement("button");
-      button.className = "gif-result";
-      button.type = "button";
-      button.title = "Send GIF";
-
-      const image = document.createElement("img");
-      image.src = preview;
-      image.alt = "GIF preview";
-      image.loading = "lazy";
-
-      button.append(image);
-
-      button.addEventListener("click",() => {
-        if(ws.readyState !== WebSocket.OPEN) {
-          gifStatus.textContent = "Not connected!";
-          return;
-        }
-
-        ws.send(JSON.stringify({
-          type:"gif",
-          url:sendUrl
-        }));
-
-        gifPanel.classList.remove("open");
-      });
-
-      gifResults.append(button);
-    });
-
-    if(!gifResults.children.length) {
-      gifStatus.textContent = "No usable GIFs found.";
-    }
-
-  } catch(error) {
-    gifStatus.textContent = "GIF search failed: " + error.message;
-  }
-}
-
-document.getElementById("gifSearchButton")
-  .addEventListener("click",searchGifs);
-
-gifSearch.addEventListener("keydown",event => {
-  if(event.key === "Enter") {
-    event.preventDefault();
-    searchGifs();
-  }
-});
-
-// TEXT MESSAGES
-function sendMessage() {
-  if(input.value.trim() && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({
-      type:"message",
-      text:input.value.trim()
-    }));
-
-    input.value = "";
-  }
-}
-
-document.getElementById("sendButton")
-  .addEventListener("click",sendMessage);
-
-input.addEventListener("keydown",event => {
-  if(event.key === "Enter") {
-    event.preventDefault();
-    sendMessage();
-  }
-});
-</script>
-</body>
-</html>
-
-<!DOCTYPE html>
-<html>
-<head>
-<link rel="icon" type="image/png" href="/favicon.png">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Discord Lite 0.2.2</title>
-
-<style>
-* { box-sizing:border-box; }
-
-body {
-  margin:0;
-  font-family:Arial,sans-serif;
-  background:#171522;
-  color:white;
-}
-
-.app {
-  display:flex;
-  height:100vh;
-  height:100dvh;
-}
-
-.sidebar {
-  width:180px;
-  flex-shrink:0;
-  background:#211d35;
-  padding:15px;
-}
-
-.logo {
-  font-size:25px;
-  font-weight:bold;
-  margin-bottom:30px;
-  color:#d4baff;
-}
-
-.channel {
-  display:block;
-  width:100%;
-  padding:12px;
-  margin:6px 0;
-  border:0;
-  border-radius:8px;
-  background:transparent;
-  color:#ddd;
-  text-align:left;
-  cursor:pointer;
-}
-
-.channel.active {
-  background:#493d69;
-  color:white;
-}
-
-.chat {
-  flex:1;
-  min-width:0;
-  display:flex;
-  flex-direction:column;
-}
-
-header {
-  padding:15px;
-  background:#252138;
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:8px;
-}
-
-h2 { margin:0; }
-
-#online {
-  color:#83e6a4;
-  font-size:12px;
-}
-
-#messages {
-  flex:1;
-  overflow:auto;
-  padding:15px;
-}
-
-.message {
-  background:#302b43;
-  padding:12px;
-  border-radius:10px;
-  margin-bottom:10px;
-  overflow-wrap:anywhere;
-}
-
-.message b { color:#cbb7ff; }
-
-.message small {
-  color:#aaa;
-  margin-left:8px;
-}
-
-.mention {
-  color:#ffe08a;
-  font-weight:bold;
-}
-
-.attachment {
-  display:block;
-  margin-top:10px;
-  padding:10px;
-  background:#443b5e;
-  border-radius:8px;
-  color:#d9c9ff;
-  text-decoration:none;
-  overflow-wrap:anywhere;
-}
-
-.attachment:hover { background:#554875; }
-
-.chat-image {
-  display:block;
-  max-width:100%;
-  max-height:320px;
-  margin-top:10px;
-  border-radius:8px;
-}
-
-.gif-credit {
-  display:block;
-  margin-top:6px;
-  color:#aaa;
-  font-size:11px;
-}
-
-.composer {
-  display:flex;
-  align-items:center;
-  padding:12px;
-  gap:8px;
-  background:#252138;
-}
-
-#message {
-  flex:1;
-  min-width:0;
-  padding:12px;
-  border:0;
-  border-radius:8px;
-  background:#171522;
-  color:white;
-}
-
-button.action {
-  border:0;
-  border-radius:8px;
-  padding:12px;
-  background:#8b70ed;
-  color:white;
-  cursor:pointer;
-}
-
-button.action:disabled {
-  opacity:.5;
-  cursor:not-allowed;
-}
-
-#uploadStatus {
-  color:#cbb7ff;
-  font-size:11px;
-  padding:0 12px 8px;
-  background:#252138;
-}
-
-#gifPanel {
-  display:none;
-  background:#211d35;
-  padding:12px;
-  border-top:1px solid #493d69;
-}
-
-#gifPanel.open { display:block; }
-
-.gif-search {
-  display:flex;
-  gap:8px;
-  margin-bottom:10px;
-}
-
-#gifSearch {
-  flex:1;
-  min-width:0;
-  padding:10px;
-  border:0;
-  border-radius:8px;
-  background:#171522;
-  color:white;
-}
-
-#gifResults {
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:8px;
-  max-height:220px;
-  overflow:auto;
-}
-
-.gif-result {
-  border:0;
-  padding:0;
-  background:#302b43;
-  border-radius:8px;
-  overflow:hidden;
-  cursor:pointer;
-}
-
-.gif-result img {
-  width:100%;
-  height:90px;
-  object-fit:cover;
-  display:block;
-}
-
-#gifStatus {
-  color:#cbb7ff;
-  font-size:12px;
-  margin:8px 0;
-}
-
-#gifCredit {
-  color:#aaa;
-  font-size:11px;
-  margin-top:8px;
-}
-
-@media(max-width:480px) {
-  .sidebar { width:115px; padding:9px; }
-  .logo { font-size:17px; }
-  .channel { padding:10px 5px; font-size:12px; }
-  header { padding:10px; }
-  h2 { font-size:17px; }
-  .composer { padding:8px; gap:5px; }
-  .composer button { padding:10px; }
-  #gifResults { grid-template-columns:repeat(2,minmax(0,1fr)); }
-}
-</style>
-</head>
-
-<body>
-<div class="app">
-
-<aside class="sidebar">
-  <div class="logo">⌕ Discord Lite</div>
-
-  <p>CHANNELS</p>
-
-  <button class="channel active" onclick="join('general',this)"># general</button>
-  <button class="channel" onclick="join('minecraft',this)"># minecraft</button>
-  <button class="channel" onclick="join('ideas',this)"># ideas</button>
-</aside>
-
-<main class="chat">
-
-<header>
-  <div>
-    <h2 id="channelTitle"># general</h2>
-    <div id="online">Connecting...</div>
-  </div>
-
-  <button class="action" onclick="changeName()">Change Name</button>
-</header>
-
-<div id="messages"></div>
-
-<div id="gifPanel">
-  <div class="gif-search">
-    <input id="gifSearch" placeholder="Search GIFs...">
-    <button class="action" id="gifSearchButton">Search</button>
-  </div>
-
-  <div id="gifStatus">Search for a GIF to get started.</div>
-  <div id="gifResults"></div>
-  <div id="gifCredit">Powered by GIPHY</div>
-</div>
-
-<div class="composer">
-  <input id="message" placeholder="Write a message..." maxlength="500">
-
-  <input id="fileInput" type="file" hidden>
-
-  <button class="action" type="button" id="uploadButton">📎</button>
-  <button class="action" type="button" id="gifButton">GIF</button>
-  <button class="action" type="button" id="sendButton">Send</button>
-</div>
-
-<div id="uploadStatus"></div>
-
-</main>
-</div>
-
-<script>
-// Put your GIPHY API key between these quotation marks.
-// Do not share your key publicly.
-const GIPHY_API_KEY = "ADD_GIPHY_API_KEY_HERE";
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
-
-let name = "Guest" + Math.floor(Math.random()*900+100);
-let channel = "general";
-
-const messages = document.getElementById("messages");
-const input = document.getElementById("message");
-const fileInput = document.getElementById("fileInput");
-const uploadButton = document.getElementById("uploadButton");
-const uploadStatus = document.getElementById("uploadStatus");
-const gifPanel = document.getElementById("gifPanel");
-const gifSearch = document.getElementById("gifSearch");
-const gifResults = document.getElementById("gifResults");
-const gifStatus = document.getElementById("gifStatus");
-
-const ws = new WebSocket(
-  (location.protocol === "https:" ? "wss://" : "ws://") + location.host
-);
-
-ws.onopen = () => {
-  ws.send(JSON.stringify({type:"name",name}));
-  ws.send(JSON.stringify({type:"join",channel}));
-  document.getElementById("online").textContent = "Connected";
-};
-
-ws.onclose = () => {
-  document.getElementById("online").textContent = "Disconnected";
-};
-
-ws.onerror = () => {
-  document.getElementById("online").textContent = "Connection error";
-};
-
-ws.onmessage = event => {
-  let data;
-
-  try {
-    data = JSON.parse(event.data);
-  } catch {
-    return;
-  }
-
-  if(data.type === "online") {
-    document.getElementById("online").textContent =
-      "🟢 " + data.count + " online";
-  }
-
-  if(data.type === "name") {
-    name = data.name;
-  }
-
-  if(data.type === "history") {
-    messages.replaceChildren();
-
-    data.messages.forEach(message => {
-      if(message.kind === "file") showFile(message);
-      else if(message.kind === "gif") showGif(message);
-      else showMessage(message);
-    });
-  }
-
-  if(data.type === "message" && data.message.channel === channel) {
-    showMessage(data.message);
-  }
-
-  if(data.type === "file" && data.file.channel === channel) {
-    showFile(data.file);
-  }
-
-  if(data.type === "gif" && data.gif.channel === channel) {
-    showGif(data.gif);
-  }
-};
-
-function join(newChannel, button) {
-  channel = newChannel;
-
-  document.querySelectorAll(".channel").forEach(b =>
-    b.classList.remove("active")
-  );
-
-  button.classList.add("active");
-
-  document.getElementById("channelTitle").textContent =
-    "# " + channel;
-
-  input.placeholder = "Message #" + channel + "...";
-  messages.replaceChildren();
-
-  if(ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({type:"join",channel}));
-  }
-}
-
-function changeName() {
-  const newName = prompt("Choose your display name:",name);
-
-  if(newName && newName.trim()) {
-    ws.send(JSON.stringify({
-      type:"name",
-      name:newName.trim()
-    }));
-  }
-}
-
-function addMessageHeader(box, authorName, timeValue) {
   const author = document.createElement("b");
-  author.textContent = authorName || "Guest";
+  author.textContent = file.name;
 
   const time = document.createElement("small");
-  time.textContent = new Date(timeValue || Date.now())
-    .toLocaleTimeString([], {
-      hour:"2-digit",
-      minute:"2-digit"
-    });
-
-  box.append(author,time);
-}
-
-function showMessage(message) {
-  const box = document.createElement("div");
-  box.className = "message";
-
-  addMessageHeader(box,message.name,message.time);
-
-  const text = document.createElement("div");
-
-  String(message.text || "")
-    .split(/(@everyone|@here|@[a-zA-Z0-9_]+)/g)
-    .forEach(part => {
-      if(/^(@everyone|@here|@[a-zA-Z0-9_]+)$/.test(part)) {
-        const span = document.createElement("span");
-        span.className = "mention";
-        span.textContent = part;
-        text.append(span);
-      } else {
-        text.append(document.createTextNode(part));
-      }
-    });
-
-  box.append(text);
-  messages.append(box);
-  messages.scrollTop = messages.scrollHeight;
-}
-
-function showFile(file) {
-  const box = document.createElement("div");
-  box.className = "message";
-
-  addMessageHeader(box,file.sender || "Guest",file.time);
-
-  const sender = document.createElement("div");
-  sender.textContent = "📎 " + file.name;
-
-  box.append(sender);
-
-  if(file.isGif) {
-    const image = document.createElement("img");
-    image.className = "chat-image";
-    image.src = "/media/" + encodeURIComponent(file.id);
-    image.alt = "Uploaded GIF";
-    image.loading = "lazy";
-    box.append(image);
-  }
+  time.textContent = new Date(file.time)
+    .toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
 
   const link = document.createElement("a");
   link.className = "attachment";
@@ -1354,41 +350,22 @@ function showFile(file) {
   link.download = file.name;
   link.rel = "noopener";
   link.textContent =
-    "Download " + file.name + " (" +
+    "📎 " + file.name + " (" +
     (file.size / 1024 / 1024).toFixed(2) + " MB)";
 
-  box.append(link);
+  const sender = document.createElement("div");
+  sender.textContent = "Uploaded by " + file.sender;
+
+  box.append(author,time,sender,link);
   messages.append(box);
   messages.scrollTop = messages.scrollHeight;
 }
 
-function showGif(gif) {
-  const box = document.createElement("div");
-  box.className = "message";
-
-  addMessageHeader(box,gif.name,gif.time);
-
-  const image = document.createElement("img");
-  image.className = "chat-image";
-  image.src = gif.url;
-  image.alt = "GIF";
-  image.loading = "lazy";
-
-  const credit = document.createElement("span");
-  credit.className = "gif-credit";
-  credit.textContent = "Powered by GIPHY";
-
-  box.append(image,credit);
-  messages.append(box);
-  messages.scrollTop = messages.scrollHeight;
-}
-
-// FILE UPLOAD
-uploadButton.addEventListener("click",() => {
+uploadButton.addEventListener("click", () => {
   fileInput.click();
 });
 
-fileInput.addEventListener("change",async () => {
+fileInput.addEventListener("change", async () => {
   const file = fileInput.files[0];
 
   if(!file) return;
@@ -1436,119 +413,6 @@ fileInput.addEventListener("change",async () => {
   fileInput.value = "";
 });
 
-// GIF PICKER
-document.getElementById("gifButton").addEventListener("click",() => {
-  gifPanel.classList.toggle("open");
-
-  if(gifPanel.classList.contains("open")) {
-    gifSearch.focus();
-  }
-});
-
-async function searchGifs() {
-  const query = gifSearch.value.trim();
-
-  if(!query) {
-    gifStatus.textContent = "Type something to search for.";
-    return;
-  }
-
-  if(
-    !GIPHY_API_KEY ||
-    GIPHY_API_KEY === "EjVxlZbQ1CronE0IVz6hTOAuJiIGSd45"
-  ) {
-    gifStatus.textContent =
-      "Add your GIPHY API key in the HTML first.";
-    return;
-  }
-
-  gifStatus.textContent = "Searching...";
-  gifResults.replaceChildren();
-
-  try {
-    const params = new URLSearchParams({
-      api_key:EjVxlZbQ1CronE0IVz6hTOAuJiIGSd45,
-      q:query,
-      limit:"12",
-      rating:"g",
-      lang:"en",
-      bundle:"messaging_non_clips"
-    });
-
-    const response = await fetch(
-      "https://api.giphy.com/v1/gifs/search?" + params
-    );
-
-    if(!response.ok) {
-      throw new Error("GIPHY request failed: " + response.status);
-    }
-
-    const result = await response.json();
-
-    if(!result.data || result.data.length === 0) {
-      gifStatus.textContent = "No GIFs found. Try another search.";
-      return;
-    }
-
-    gifStatus.textContent = "Tap a GIF to send it!";
-
-    result.data.forEach(item => {
-      const preview = item.images?.fixed_height_small?.url;
-      const sendUrl =
-        item.images?.fixed_height?.url ||
-        item.images?.original?.url;
-
-      if(!preview || !sendUrl) return;
-
-      const button = document.createElement("button");
-      button.className = "gif-result";
-      button.type = "button";
-      button.title = "Send GIF";
-
-      const image = document.createElement("img");
-      image.src = preview;
-      image.alt = "GIF preview";
-      image.loading = "lazy";
-
-      button.append(image);
-
-      button.addEventListener("click",() => {
-        if(ws.readyState !== WebSocket.OPEN) {
-          gifStatus.textContent = "Not connected!";
-          return;
-        }
-
-        ws.send(JSON.stringify({
-          type:"gif",
-          url:sendUrl
-        }));
-
-        gifPanel.classList.remove("open");
-      });
-
-      gifResults.append(button);
-    });
-
-    if(!gifResults.children.length) {
-      gifStatus.textContent = "No usable GIFs found.";
-    }
-
-  } catch(error) {
-    gifStatus.textContent = "GIF search failed: " + error.message;
-  }
-}
-
-document.getElementById("gifSearchButton")
-  .addEventListener("click",searchGifs);
-
-gifSearch.addEventListener("keydown",event => {
-  if(event.key === "Enter") {
-    event.preventDefault();
-    searchGifs();
-  }
-});
-
-// TEXT MESSAGES
 function sendMessage() {
   if(input.value.trim() && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({
@@ -1560,10 +424,9 @@ function sendMessage() {
   }
 }
 
-document.getElementById("sendButton")
-  .addEventListener("click",sendMessage);
+document.getElementById("sendButton").addEventListener("click", sendMessage);
 
-input.addEventListener("keydown",event => {
+input.addEventListener("keydown", event => {
   if(event.key === "Enter") {
     event.preventDefault();
     sendMessage();
