@@ -1,49 +1,45 @@
+
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
 
 const server = http.createServer((req, res) => {
-  const filePath = path.join(
-    __dirname,
-    "public",
-    req.url === "/" ? "index.html" : req.url
+  const urlPath = decodeURIComponent(
+    new URL(req.url, "http://localhost").pathname
   );
+
+  const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
+  const filePath = path.join(__dirname, "public", safePath === "/" ? "index.html" : safePath);
 
   const contentTypes = {
     ".html": "text/html; charset=utf-8",
     ".png": "image/png",
     ".ico": "image/x-icon",
     ".css": "text/css",
-    ".js": "application/javascript"
+    ".js": "application/javascript",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".svg": "image/svg+xml"
   };
 
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      res.writeHead(404);
+      res.writeHead(404, { "Content-Type": "text/plain" });
       return res.end("File not found");
     }
 
     const contentType =
-      contentTypes[path.extname(filePath)] || "application/octet-stream";
+      contentTypes[path.extname(filePath).toLowerCase()] ||
+      "application/octet-stream";
 
     res.writeHead(200, { "Content-Type": contentType });
     res.end(data);
   });
 });
-  fs.readFile(path.join(__dirname, "public/index.html"), (err, data) => {
-    if (err) {
-      res.writeHead(500);
-      return res.end("Server error");
-    }
-    res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8"
-    });
-    res.end(data);
-  });
-});
 
 const wss = new WebSocket.Server({ server });
+
 const history = [];
 const channels = ["general", "minecraft", "ideas"];
 
@@ -59,7 +55,10 @@ function onlineCount() {
 
 function updateOnline() {
   for (const client of wss.clients) {
-    send(client, { type: "online", count: onlineCount() });
+    send(client, {
+      type: "online",
+      count: onlineCount()
+    });
   }
 }
 
@@ -76,6 +75,7 @@ wss.on("connection", ws => {
 
   ws.on("message", raw => {
     let data;
+
     try {
       data = JSON.parse(raw.toString());
     } catch {
@@ -90,7 +90,10 @@ wss.on("connection", ws => {
 
       if (name) ws.name = name;
 
-      send(ws, { type: "name", name: ws.name });
+      send(ws, {
+        type: "name",
+        name: ws.name
+      });
     }
 
     if (data.type === "join" && channels.includes(data.channel)) {
@@ -117,6 +120,7 @@ wss.on("connection", ws => {
       };
 
       history.push(message);
+
       if (history.length > 100) history.shift();
 
       for (const client of wss.clients) {
@@ -139,4 +143,3 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("Discord Lite is running!");
   console.log("Port:", PORT);
 });
-
