@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html>
 <head>
 <link rel="icon" type="image/png" href="/favicon.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Discord Lite 0.2.1</title>
+<title>Discord Lite 0.2.2</title>
 
 <style>
 * { box-sizing:border-box; }
@@ -102,21 +103,31 @@ h2 { margin:0; }
   font-weight:bold;
 }
 
+.attachment {
+  display:block;
+  margin-top:10px;
+  padding:10px;
+  background:#443b5e;
+  border-radius:8px;
+  color:#d9c9ff;
+  text-decoration:none;
+  overflow-wrap:anywhere;
+}
+
+.attachment:hover {
+  background:#554875;
+}
+
 .composer {
   display:flex;
+  align-items:center;
   padding:12px;
   gap:8px;
   background:#252138;
 }
 
-input {
+#message {
   flex:1;
-  min-width:0;
-  padding:13px;
-  border:0;
-  border-radius:8px;
-  background:#39334e;
-  color:white;
 }
 
 button.action {
@@ -128,12 +139,26 @@ button.action {
   cursor:pointer;
 }
 
+button.action:disabled {
+  opacity:.5;
+  cursor:not-allowed;
+}
+
+#uploadStatus {
+  color:#cbb7ff;
+  font-size:11px;
+  padding:0 12px 8px;
+  background:#252138;
+}
+
 @media(max-width:480px) {
   .sidebar { width:115px; padding:9px; }
   .logo { font-size:17px; }
   .channel { padding:10px 5px; font-size:12px; }
   header { padding:10px; }
   h2 { font-size:17px; }
+  .composer { padding:8px; gap:5px; }
+  .composer button { padding:10px; }
 }
 </style>
 </head>
@@ -164,10 +189,21 @@ button.action {
 
 <div id="messages"></div>
 
-<form class="composer" id="form">
+<div class="composer">
   <input id="message" placeholder="Write a message..." maxlength="500">
-  <button class="action" type="submit">Send</button>
-</form>
+
+  <input id="fileInput" type="file" hidden>
+
+  <button class="action" type="button" id="uploadButton">
+    📎
+  </button>
+
+  <button class="action" type="button" id="sendButton">
+    Send
+  </button>
+</div>
+
+<div id="uploadStatus"></div>
 
 </main>
 </div>
@@ -176,8 +212,13 @@ button.action {
 let name = "Guest" + Math.floor(Math.random()*900+100);
 let channel = "general";
 
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
 const messages = document.getElementById("messages");
 const input = document.getElementById("message");
+const fileInput = document.getElementById("fileInput");
+const uploadButton = document.getElementById("uploadButton");
+const uploadStatus = document.getElementById("uploadStatus");
 
 const ws = new WebSocket(
   (location.protocol === "https:" ? "wss://" : "ws://") + location.host
@@ -207,12 +248,25 @@ ws.onmessage = event => {
 
   if(data.type === "history") {
     messages.replaceChildren();
-    data.messages.forEach(showMessage);
+
+    data.messages.forEach(message => {
+      if(message.kind === "file") {
+        showFile(message);
+      } else {
+        showMessage(message);
+      }
+    });
   }
 
   if(data.type === "message") {
     if(data.message.channel === channel) {
       showMessage(data.message);
+    }
+  }
+
+  if(data.type === "file") {
+    if(data.file.channel === channel) {
+      showFile(data.file);
     }
   }
 };
@@ -230,6 +284,8 @@ function join(newChannel, button) {
     "# " + channel;
 
   input.placeholder = "Message #" + channel + "...";
+
+  messages.replaceChildren();
 
   if(ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({type:"join",channel}));
@@ -277,9 +333,87 @@ function showMessage(message) {
   messages.scrollTop = messages.scrollHeight;
 }
 
-document.getElementById("form").addEventListener("submit",event => {
-  event.preventDefault();
+function showFile(file) {
+  const box = document.createElement("div");
+  box.className = "message";
 
+  const author = document.createElement("b");
+  author.textContent = file.name;
+
+  const time = document.createElement("small");
+  time.textContent = new Date(file.time)
+    .toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+
+  const link = document.createElement("a");
+  link.className = "attachment";
+  link.href = file.url;
+  link.download = file.name;
+  link.rel = "noopener";
+  link.textContent =
+    "📎 " + file.name + " (" +
+    (file.size / 1024 / 1024).toFixed(2) + " MB)";
+
+  const sender = document.createElement("div");
+  sender.textContent = "Uploaded by " + file.sender;
+
+  box.append(author,time,sender,link);
+  messages.append(box);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+uploadButton.addEventListener("click", () => {
+  fileInput.click();
+});
+
+fileInput.addEventListener("change", async () => {
+  const file = fileInput.files[0];
+
+  if(!file) return;
+
+  if(file.size > MAX_FILE_SIZE) {
+    uploadStatus.textContent = "File too large! Maximum is 10 MB.";
+    fileInput.value = "";
+    return;
+  }
+
+  if(ws.readyState !== WebSocket.OPEN) {
+    uploadStatus.textContent = "Not connected!";
+    fileInput.value = "";
+    return;
+  }
+
+  uploadButton.disabled = true;
+  uploadStatus.textContent = "Uploading " + file.name + "...";
+
+  try {
+    const response = await fetch(
+      "/upload?filename=" + encodeURIComponent(file.name) +
+      "&channel=" + encodeURIComponent(channel),
+      {
+        method:"POST",
+        headers:{
+          "Content-Type":"application/octet-stream"
+        },
+        body:file
+      }
+    );
+
+    const result = await response.json();
+
+    if(!response.ok) {
+      throw new Error(result.error || "Upload failed");
+    }
+
+    uploadStatus.textContent = "Upload complete! ✓";
+  } catch(error) {
+    uploadStatus.textContent = "Upload failed: " + error.message;
+  }
+
+  uploadButton.disabled = false;
+  fileInput.value = "";
+});
+
+function sendMessage() {
   if(input.value.trim() && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({
       type:"message",
@@ -287,6 +421,15 @@ document.getElementById("form").addEventListener("submit",event => {
     }));
 
     input.value = "";
+  }
+}
+
+document.getElementById("sendButton").addEventListener("click", sendMessage);
+
+input.addEventListener("keydown", event => {
+  if(event.key === "Enter") {
+    event.preventDefault();
+    sendMessage();
   }
 });
 </script>
